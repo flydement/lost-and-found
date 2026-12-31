@@ -1,5 +1,5 @@
 import {
-  CHARMS, COLORS, COMPANIES, FILLER_THINGS, ITEM_BY_KEY, NAMES, REP_LEVELS, SCHEDULE, SOURCES, STAFF, STAFF_CAP,
+  CHARMS, COLORS, SLOT_LABEL, COMPANIES, FILLER_THINGS, ITEM_BY_KEY, NAMES, REP_LEVELS, SCHEDULE, SOURCES, STAFF, STAFF_CAP,
   STORY_BY_ID, UPGRADES, ZONE_LABEL,
 } from './data';
 import type { Call, CallerType, Category, Disposal, Game, GameEvent, Item, ItemTemplate, Method, Zone } from './types';
@@ -233,8 +233,8 @@ export function resolveEvent(g: Game, key: string): string | null {
   const ev = g.event;
   if (!ev) return '没有待处理的事件';
   switch (`${ev.id}:${key}`) {
-    case 'rush:warehouse': g.up.warehouseUntil = g.day + 30; g.flags.rush = g.day + 2; note(g, '借来了隔壁仓库，普通区 +24 格。'); break;
-    case 'rush:tough': g.flags.rush = g.day + 2; note(g, '没有额外空间，大家在过道里堆满了纸箱。'); break;
+    case 'rush:warehouse': g.up.warehouseUntil = g.day + 29; g.flags.rush = g.day + 3; note(g, '借来了隔壁仓库，普通区 +24 格。'); break;
+    case 'rush:tough': g.flags.rush = g.day + 3; note(g, '没有额外空间，大家在过道里堆满了纸箱。'); break;
     case 'rain:move': addMoney(g, -150); note(g, '大家把怕潮的东西搬到了高处，没有损失。'); break;
     case 'rain:ignore': {
       let n = 0;
@@ -254,6 +254,7 @@ export function resolveEvent(g: Game, key: string): string | null {
         const it = makeItem(g, { key: `gift-${k}`, name, cat, source: '群众', place: '匿名捐赠', tags: ['旧'], clues: [{ text: '无记号', hard: false }], qa: [], zone: 'normal', cells: 1, value: 'low', diff: 5, life: 10 }, false);
         it.status = 'shelf';
         it.at = 'normal';
+        g.stats.received--; // 捐赠物资不是失物，不计入归还率分母
       }
       note(g, '三件捐赠物资入库，到期后可以转赠。');
       break;
@@ -606,11 +607,11 @@ export function computeEnding(g: Game): string {
 
 /* ---------- 引导 ---------- */
 export const TUTORIAL: Record<number, string> = {
-  1: '第 1 天：把新到的 3 件失物“上架”，再点“细查”看看它们有什么线索。上午结束后点“结束时段”。',
+  1: '第 1 天：把新到的 3 件失物“上架”，再点“细查”看看它们有什么线索。上午做完后点“结束上午”。',
   2: '第 2 天：下午会有第一通来电（老人机）。接电话前先把线索查一查。',
   3: '第 3 天：细查能揭开线索。钥匙的木牌刻字是找到失主的关键。',
   4: '第 4 天：今天有人来领黑色钱包。看对方说的细节和你查到的线索对不对得上，对不上就拒绝。',
-  5: '第 5 天：失物有保管期限，到期后要公示、处置。留意“收件”页的期限提示。',
+  5: '第 5 天：失物有保管期限，到期后要公示、处置。留意“货架”页卡片上的剩余天数。',
   6: '第 6 天：有的失物背后有故事。用对归还方式，口碑和奖励更多。',
   7: '第 7 天：到周末了。多看看“中心”页：升级货架、招员工、开网点。',
 };
@@ -621,7 +622,7 @@ export function guide(g: Game): string {
   if (g.items.some(needsDisposal)) return '有失物公示期结束，去“处置”页处理。';
   if (g.slot === 1 && pendingCalls(g).length) return '去“来电”页处理失主来电。';
   if (g.slot === 0 && g.items.some((i) => (i.status === 'shelf' || i.status === 'notice') && i.inspected < i.clues.length)) return '行动点用来“细查”线索。线索越多，核验越准。';
-  return '没有急事了，点“结束时段”。';
+  return g.slot < 2 ? `没有急事了，点“结束${SLOT_LABEL[g.slot]}”进入下一个时段。` : '今天的事做完了，点“结束今天”。';
 }
 
 /* ---------- 存档 ---------- */

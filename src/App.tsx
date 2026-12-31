@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { STAFF, STAFF_CAP, UPGRADES, METHOD_LABEL, SLOT_LABEL, VALUE_LABEL, ZONE_LABEL } from './engine/data';
 import {
   advance, askMore, borrowWarehouse, buy, candidates, capacity, createGame, dateLabel, disposalOptions, dispose,
@@ -21,19 +21,23 @@ function deadline(g: Game, i: Item): { text: string; cls: string } {
 export default function App() {
   const [g, setG] = useState<Game>(() => load() ?? createGame());
   const [tab, setTab] = useState<Tab>('inbox');
-  const [toast, setToast] = useState<string>('');
+  const [toast, setToastText] = useState<{ text: string; tone: 'bad' | 'good' | ''; n: number }>({ text: '', tone: '', n: 0 });
+  const setToast = (text: string, tone: 'bad' | 'good' | '' = 'bad') => setToastText((t) => ({ text, tone, n: t.n + 1 }));
+  const modalRef = useRef<HTMLDivElement>(null);
   const [callId, setCallId] = useState<number | null>(null);
   const [itemId, setItemId] = useState<number | null>(null);
   const [catFilter, setCatFilter] = useState<string>('全部');
 
   useEffect(() => { save(g); }, [g]);
+  // 事件弹窗出现时把焦点移进去，键盘和读屏用户能直接选择
+  useEffect(() => { if (g.event) modalRef.current?.querySelector('button')?.focus(); }, [g.event?.id, g.day]);
 
   /** 对游戏状态的副本执行动作，返回错误文字则提示 */
   const act = (fn: (x: Game) => string | null | void) => {
     const copy = structuredClone(g);
     const err = fn(copy);
     if (err) setToast(err);
-    else setToast('');
+    else if (toast.text) setToast('', '');
     if (!err) setG(copy);
   };
   const restart = () => {
@@ -42,6 +46,8 @@ export default function App() {
     setG(createGame());
     setTab('inbox');
     setCallId(null);
+    setItemId(null);
+    setToast('', '');
   };
 
   const pend = pendingCalls(g);
@@ -66,20 +72,21 @@ export default function App() {
               <tr><td>捐赠 / 处置</td><td>{g.stats.donations} / {g.stats.disposed}</td></tr>
             </tbody>
           </table>
-          <button className="primary" onClick={() => { wipe(); setG(createGame()); setTab('inbox'); }}>再来一局</button>
+          <button className="primary" onClick={() => { wipe(); setG(createGame()); setTab('inbox'); setCallId(null); setItemId(null); setToast('', ''); }}>再来一局</button>
           <p className="muted">本作为虚构设定。现实中的公共失物招领多为公益服务，通常不向失主收取高额费用。</p>
         </div>
       </div>
     );
   }
 
-  const call = g.calls.find((c) => c.id === callId) ?? pend[0] ?? null;
+  // 处理完一通来电后自动切到下一通，而不是让面板消失
+  const call = pend.find((c) => c.id === callId) ?? pend[0] ?? null;
 
   return (
     <div className="app">
       <header className="top">
         <div className="title">失物招领处</div>
-        <div className="stat"><b>{dateLabel(g.day)}</b> · {SLOT_LABEL[g.slot]}<small>第 {g.day}/{LAST_DAY} 天</small></div>
+        <div className="stat"><b>{dateLabel(g.day)} · {SLOT_LABEL[g.slot]}</b><small>第 {g.day}/{LAST_DAY} 天</small></div>
         <div className="stat"><b>行动点 {g.ap}</b><small>{'●'.repeat(Math.max(0, g.ap))}</small></div>
         <div className="stat"><b>¥{g.money}</b><small>资金</small></div>
         <div className="stat"><b>{g.rep}</b><small>{lvl.name}</small></div>
@@ -89,15 +96,16 @@ export default function App() {
         </button>
       </header>
 
+      {outage(g) && <div className="warn">档案系统故障中：匹配度暂不可用，处理来电多耗 1 点行动点。</div>}
       <div className="guide">
         <b>{guide(g)}</b>
         {TUTORIAL[g.day] && <span> {TUTORIAL[g.day]}</span>}
       </div>
-      {toast && <div className="toast" role="alert">{toast}</div>}
+      <div aria-live="polite">{toast.text && <div key={toast.n} className={`toast ${toast.tone}`} role="status">{toast.text}</div>}</div>
 
-      <nav className="tabs">
+      <nav className="tabs" aria-label="页面">
         {TABS.map(([id, label]) => (
-          <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
+          <button key={id} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>
             {label}
             {id === 'inbox' && inbox.length > 0 && <i>{inbox.length}</i>}
             {id === 'calls' && pend.length > 0 && <i>{pend.length}</i>}
@@ -239,9 +247,9 @@ export default function App() {
       </main>
 
       {g.event && (
-        <div className="modal" role="dialog" aria-modal="true">
-          <div className="card">
-            <h2>{g.event.title}</h2>
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="ev-title">
+          <div className="card" ref={modalRef}>
+            <h2 id="ev-title">{g.event.title}</h2>
             <p>{g.event.text}</p>
             <div className="col">
               {g.event.choices.map((c) => <button key={c.key} onClick={() => act((x) => resolveEvent(x, c.key))}>{c.label}</button>)}
@@ -249,7 +257,6 @@ export default function App() {
           </div>
         </div>
       )}
-      {outage(g) && <div className="warn">档案系统故障中：匹配度暂不可用，处理来电多耗 1 点行动点。</div>}
     </div>
   );
 }
@@ -289,7 +296,7 @@ function ItemCard({ g, i, children }: { g: Game; i: Item; children?: React.React
 
 function CallPanel(p: {
   g: Game; call: Call; itemId: number | null; setItemId: (n: number | null) => void; catFilter: string; setCatFilter: (s: string) => void;
-  act: (f: (x: Game) => string | null | void) => void; setToast: (s: string) => void; setG: (g: Game) => void;
+  act: (f: (x: Game) => string | null | void) => void; setToast: (s: string, tone?: 'bad' | 'good' | '') => void; setG: (g: Game) => void;
 }) {
   const { g, call, itemId, setItemId, catFilter, setCatFilter, act } = p;
   const list = candidates(g, call);
@@ -302,7 +309,7 @@ function CallPanel(p: {
     const copy = structuredClone(g);
     const r = handleCall(copy, call.id, sel?.id ?? null, decision, method);
     if (r.error) { p.setToast(r.error); return; }
-    p.setToast(r.message ?? '');
+    p.setToast(r.message ?? '', r.good ? 'good' : r.good === false ? 'bad' : '');
     setItemId(null);
     p.setG(copy);
   };

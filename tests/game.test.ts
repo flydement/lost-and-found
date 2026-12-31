@@ -153,4 +153,17 @@ describe('失物招领处', () => {
     expect(kpi(g).rate).toBeGreaterThan(0.2);
     expect(g.money).toBeGreaterThan(-5000);
   });
+
+  it('匿名捐赠物资不计入收件数；失物潮持续三天；借仓库正好 30 天', () => {
+    const g = createGame(7);
+    const before = g.stats.received;
+    g.event = { id: 'donation', title: '', text: '', choices: [] };
+    resolveEvent(g, 'keep');
+    expect(g.stats.received).toBe(before);
+    expect(g.items.filter((i) => i.key.startsWith('gift-')).length).toBe(3);
+    g.event = { id: 'rush', title: '', text: '', choices: [] };
+    resolveEvent(g, 'warehouse');
+    expect(g.flags.rush).toBe(g.day + 3);
+    expect(g.up.warehouseUntil).toBe(g.day + 29);
+  });
 });
