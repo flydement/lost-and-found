@@ -1,0 +1,1 @@
+{"name":"失物招领处","short_name":"失物招领","description":"打理一座城市的失物招领中心，把丢掉的东西送回该去的地方。","start_url":"./","scope":"./","display":"standalone","orientation":"landscape","background_color":"#F7F2E8","theme_color":"#B98C5A","lang":"zh-CN","icons":[{"src":"favicon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}
